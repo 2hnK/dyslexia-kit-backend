@@ -13,6 +13,8 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.web.multipart.MultipartFile;
 
 import java.util.Optional;
@@ -53,34 +55,49 @@ public class AsyncDocumentProcessingService {
         textbook.setConvertProcessStatus(ConvertProcessStatus.PENDING);
         textbookRepository.save(textbook);
 
+        document.setProcessingStatus(DocumentProcessingStatus.PROCESSING);
+        documentRepository.save(document);
+
+        // 교재 상태도 PROCESSING으로 전환
+        textbook.setConvertProcessStatus(ConvertProcessStatus.PROCESSING);
+        textbookRepository.save(textbook);
+
+        TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
+            @Override
+            public void afterCommit() {
+                requestFastApiProcessing(file, jobId);
+            }
+        });
+
+        log.info("비동기 교안 생성 요청 접수. JobId: {}, FileName: {}", jobId, file.getOriginalFilename());
+
+        return AsyncDocumentCreateResponseDto.builder()
+                .jobId(jobId)
+                .message("교안 생성이 시작되었습니다.")
+                .build();
+    }
+
+    private void requestFastApiProcessing(MultipartFile file, String jobId) {
         try {
             fastApiClient.processDocumentAsync(file, jobId);
-            document.setProcessingStatus(DocumentProcessingStatus.PROCESSING);
-            documentRepository.save(document);
-
-            // 교재 상태도 PROCESSING으로 전환
-            textbook.setConvertProcessStatus(ConvertProcessStatus.PROCESSING);
-            textbookRepository.save(textbook);
-
             log.info("비동기 교안 생성 요청 완료. JobId: {}, FileName: {}", jobId, file.getOriginalFilename());
-
-            return AsyncDocumentCreateResponseDto.builder()
-                    .jobId(jobId)
-                    .message("교안 생성이 시작되었습니다.")
-                    .build();
-
         } catch (Exception e) {
-            document.setProcessingStatus(DocumentProcessingStatus.FAILED);
-            document.setErrorMessage(e.getMessage());
-            documentRepository.save(document);
+            log.error("비동기 교안 생성 요청 실패. JobId: {}", jobId, e);
+            markProcessingFailed(jobId, e.getMessage());
+        }
+    }
 
-            // 교재 상태 실패로 전환 (프리뷰 엔티티도 함께 표시)
+    private void markProcessingFailed(String jobId, String errorMessage) {
+        documentRepository.findByJobId(jobId).ifPresent(document -> {
+            document.setProcessingStatus(DocumentProcessingStatus.FAILED);
+            document.setErrorMessage(errorMessage);
+            documentRepository.save(document);
+        });
+
+        textbookRepository.findByDocumentJobId(jobId).ifPresent(textbook -> {
             textbook.setConvertProcessStatus(ConvertProcessStatus.FAILED);
             textbookRepository.save(textbook);
-
-            log.error("비동기 교안 생성 요청 실패. JobId: {}", jobId, e);
-            throw new RuntimeException("교안 생성 요청에 실패했습니다.", e);
-        }
+        });
     }
 
     public DocumentProcessingStatusDto getProcessingStatus(String jobId) {
