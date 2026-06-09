@@ -21,4 +21,7 @@ public interface TextbookRepository extends JpaRepository<Textbook, Long> {
 
   @Query("SELECT t FROM Textbook t WHERE t.document.id = :documentId AND t.guardian.id = :guardianId")
   java.util.Optional<Textbook> findByDocumentIdAndGuardianId(@Param("documentId") Long documentId, @Param("guardianId") Long guardianId);
+
+  @Query("SELECT t FROM Textbook t WHERE t.document.jobId = :jobId")
+  java.util.Optional<Textbook> findByDocumentJobId(@Param("jobId") String jobId);
 }

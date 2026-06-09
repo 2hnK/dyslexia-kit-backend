@@ -9,6 +9,7 @@ import com.dyslexia.dyslexia.dto.GuardianInfoDto;
 import com.dyslexia.dyslexia.entity.Interest;
 import com.dyslexia.dyslexia.entity.Student;
 import com.dyslexia.dyslexia.entity.Guardian;
+import com.dyslexia.dyslexia.enums.Grade;
 import com.dyslexia.dyslexia.enums.UserType;
 import com.dyslexia.dyslexia.exception.ApplicationException;
 import com.dyslexia.dyslexia.exception.ExceptionCode;
@@ -28,12 +29,16 @@ import org.springframework.transaction.annotation.Transactional;
 @RequiredArgsConstructor
 public class UserService {
 
+    private static final String DEMO_GUARDIAN_CLIENT_ID = "demo-guardian";
+    private static final String DEMO_STUDENT_CLIENT_ID = "demo-student";
+
     private final GuardianRepository guardianRepository;
     private final StudentRepository studentRepository;
     private final InterestRepository interestRepository;
     private final GuardianMapper guardianMapper;
     private final StudentMapper studentMapper;
     private final JwtTokenProvider jwtTokenProvider;
+    private final DemoDataService demoDataService;
 
     @Transactional
     public SignUpResponseDto registerGuardian(GuardianSignUpRequestDto dto) {
@@ -105,5 +110,61 @@ public class UserService {
             }
             default -> throw new ApplicationException(ExceptionCode.INVALID_ARGUMENT);
         };
+    }
+
+    @Transactional
+    public synchronized SignUpResponseDto demoLogin(UserType userType) {
+        Guardian guardian = getOrCreateDemoGuardian();
+        Student student = getOrCreateDemoStudent(guardian);
+        demoDataService.ensureDemoData(guardian, student);
+
+        if (userType == UserType.STUDENT) {
+            return buildAuthResponse(student.getId(), student.getName(), UserType.STUDENT, student.getClientId());
+        }
+
+        return buildAuthResponse(guardian.getId(), guardian.getName(), UserType.GUARDIAN, guardian.getClientId());
+    }
+
+    private Guardian getOrCreateDemoGuardian() {
+        return guardianRepository.findByClientId(DEMO_GUARDIAN_CLIENT_ID)
+            .orElseGet(() -> {
+                Guardian guardian = Guardian.builder()
+                    .clientId(DEMO_GUARDIAN_CLIENT_ID)
+                    .name("데모 보호자")
+                    .organization("리딩브릿지 데모")
+                    .profileImageUrl(null)
+                    .build();
+                guardian.generateMatchCode();
+                while (guardianRepository.findByMatchCode(guardian.getMatchCode()).isPresent()) {
+                    guardian.generateMatchCode();
+                }
+                return guardianRepository.save(guardian);
+            });
+    }
+
+    private Student getOrCreateDemoStudent(Guardian guardian) {
+        return studentRepository.findByClientId(DEMO_STUDENT_CLIENT_ID)
+            .orElseGet(() -> studentRepository.save(Student.builder()
+                .clientId(DEMO_STUDENT_CLIENT_ID)
+                .name("데모 학생")
+                .guardian(guardian)
+                .grade(Grade.GRADE_3)
+                .type("데모")
+                .state("ACTIVE")
+                .profileImageUrl(null)
+                .build()));
+    }
+
+    private SignUpResponseDto buildAuthResponse(Long id, String name, UserType userType, String clientId) {
+        String accessToken = jwtTokenProvider.createAccessToken(clientId, userType.name());
+        String refreshToken = jwtTokenProvider.createRefreshToken(clientId);
+
+        return SignUpResponseDto.builder()
+            .id(id)
+            .name(name)
+            .userType(userType)
+            .accessToken(accessToken)
+            .refreshToken(refreshToken)
+            .build();
     }
 }

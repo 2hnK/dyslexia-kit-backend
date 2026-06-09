@@ -8,7 +8,13 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface StudentRepository extends JpaRepository<Student, Long> {
   List<Student> findByGuardianId(Long guardianId);
 
-    Optional<Student> findByClientId(String id);
+    List<Student> findAllByClientIdOrderByIdAsc(String clientId);
+
+    default Optional<Student> findByClientId(String clientId) {
+        return findAllByClientIdOrderByIdAsc(clientId).stream().findFirst();
+    }
+
+    Optional<Student> findFirstByClientId(String id);
 
     boolean existsByClientId(String clientId);
 }

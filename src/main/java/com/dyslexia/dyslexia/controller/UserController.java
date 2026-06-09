@@ -1,6 +1,7 @@
 package com.dyslexia.dyslexia.controller;
 
 import com.dyslexia.dyslexia.dto.CommonResponse;
+import com.dyslexia.dyslexia.dto.DemoLoginRequestDto;
 import com.dyslexia.dyslexia.dto.GuardianSignUpRequestDto;
 import com.dyslexia.dyslexia.dto.SignUpResponseDto;
 import com.dyslexia.dyslexia.dto.StudentSignUpRequestDto;
@@ -68,5 +69,13 @@ public class UserController {
         String userType = jwtTokenProvider.getUserType(token);
         UserInfoDto userInfo = userService.getMyInfo(clientId, UserType.valueOf(userType));
         return ResponseEntity.ok(new CommonResponse<>("내 정보 조회 성공", userInfo));
+    }
+
+    @Operation(summary = "데모 로그인", description = "데모 사용자 로그인을 수행하고 토큰을 발급합니다.")
+    @PostMapping("/demo-login")
+    public ResponseEntity<CommonResponse<SignUpResponseDto>> demoLogin(
+        @RequestBody DemoLoginRequestDto dto) {
+        SignUpResponseDto response = userService.demoLogin(dto.userType());
+        return ResponseEntity.ok(new CommonResponse<>("데모 로그인 성공", response));
     }
 }
