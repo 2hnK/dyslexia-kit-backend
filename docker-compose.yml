@@ -1,6 +1,6 @@
 services:
   app:
-    image: openjdk:17-slim
+    image: eclipse-temurin:17-jdk
     container_name: dyslexia_app
     env_file: .env
     ports:

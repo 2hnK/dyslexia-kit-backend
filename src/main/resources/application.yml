@@ -95,14 +95,14 @@ replicate:
 cloud:
   aws:
     s3:
-      bucket: ${AWS_S3_BUCKET_NAME}
+      bucket: ${AWS_S3_BUCKET_NAME:dummy-bucket}
     stack:
       auto: false
     region:
-      static: ${AWS_REGION}
+      static: ${AWS_REGION:ap-northeast-2}
     credentials:
-      access-key: ${AWS_ACCESS_KEY}
-      secret-key: ${AWS_SECRET_KEY}
+      access-key: ${AWS_ACCESS_KEY:dummy-access-key}
+      secret-key: ${AWS_SECRET_KEY:dummy-secret-key}
 
 external:
   fastapi:
